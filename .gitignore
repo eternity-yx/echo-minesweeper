@@ -1,0 +1,27 @@
+# Compiled artifacts and build output
+target/
+out/
+bin/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+
+# IDE and editor configuration
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.project
+.classpath
+.settings/
+.factorypath
+.sts4-cache/
+
+# Operating system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
