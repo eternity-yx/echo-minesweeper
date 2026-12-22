@@ -83,15 +83,25 @@ class BoardRendererTest {
     }
 
     @Test
-    void allEightNumberColorsAreDefined() {
-        Board board = new Board(5, 5, 8);
-        board.placeMines(Set.of(
+    void eachAdjacentNumberUsesItsDocumentedAnsiColor() {
+        List<Coordinate> ring = List.of(
                 new Coordinate(0, 0), new Coordinate(0, 1), new Coordinate(0, 2),
                 new Coordinate(1, 0), new Coordinate(1, 2),
-                new Coordinate(2, 0), new Coordinate(2, 1), new Coordinate(2, 2)));
-        // (1,1) 的八个邻格全是雷，翻开后应显示相邻雷数 8。
-        board.revealFrom(new Coordinate(1, 1));
-        List<String> lines = new BoardRenderer(false).render(board, GameStatus.IN_PROGRESS);
-        assertTrue(lines.get(3).contains(" 8 "), "中心格应显示相邻雷数 8");
+                new Coordinate(2, 0), new Coordinate(2, 1), new Coordinate(2, 2));
+        List<String> colors = List.of(
+                Ansi.BRIGHT_BLUE, Ansi.BRIGHT_GREEN, Ansi.BRIGHT_RED, Ansi.BRIGHT_MAGENTA,
+                Ansi.BRIGHT_YELLOW, Ansi.BRIGHT_CYAN, Ansi.BRIGHT_WHITE, Ansi.BRIGHT_BLACK);
+        BoardRenderer renderer = new BoardRenderer(true);
+
+        for (int adjacent = 1; adjacent <= 8; adjacent++) {
+            Board board = new Board(3, 3, adjacent);
+            board.placeMines(Set.copyOf(ring.subList(0, adjacent)));
+            board.revealFrom(new Coordinate(1, 1));
+            List<String> lines = renderer.render(board, GameStatus.IN_PROGRESS);
+
+            String expected = colors.get(adjacent - 1) + adjacent + Ansi.RESET;
+            assertTrue(lines.get(3).contains(expected),
+                    "相邻雷数 " + adjacent + " 应使用预设 ANSI 颜色");
+        }
     }
 }
