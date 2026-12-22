@@ -128,10 +128,11 @@ class BoardTest {
     }
 
     @Test
-    void boardOperationsBeforePlacementAreRejected() {
+    void revealBeforePlacementIsRejectedButFlaggingIsAllowed() {
         Board board = new Board(3, 3, 1);
         assertThrows(IllegalStateException.class, () -> board.revealFrom(new Coordinate(0, 0)));
-        assertThrows(IllegalStateException.class, () -> board.toggleFlag(new Coordinate(0, 0)));
+        board.toggleFlag(new Coordinate(0, 0));
+        assertTrue(board.cellAt(0, 0).isFlagged());
         assertThrows(IllegalStateException.class, board::revealAllMines);
     }
 

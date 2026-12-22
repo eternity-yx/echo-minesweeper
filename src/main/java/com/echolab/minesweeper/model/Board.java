@@ -141,9 +141,9 @@ public final class Board {
 
     /**
      * 在未翻开与已插旗之间切换。已翻开的格子不可插旗。
+     * 插旗只改变标记，不需要等待布雷，因此允许在首次翻开前使用。
      */
     public void toggleFlag(Coordinate coordinate) {
-        requireMinesPlaced();
         Cell cell = cellAt(coordinate);
         if (cell.isRevealed()) {
             throw new IllegalStateException("已翻开的格子不能插旗");
