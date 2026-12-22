@@ -5,7 +5,6 @@ import com.echolab.minesweeper.service.MinesweeperGame;
 import com.echolab.minesweeper.service.MoveResult;
 import com.echolab.minesweeper.view.Command;
 import com.echolab.minesweeper.view.CommandParser;
-import com.echolab.minesweeper.view.CommandType;
 import com.echolab.minesweeper.view.ConsoleView;
 import com.echolab.minesweeper.view.InputReader;
 import com.echolab.minesweeper.view.ParseResult;
