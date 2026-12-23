@@ -128,14 +128,14 @@ Main
         │        ├─ model.Difficulty / GameStatus
         │        └─ service.MoveResult
         └─ app.LaunchOptions
-util.Ansi（无状态转义序列常量）
+util.Ansi（无状态转义序列常量）、util.TextNormalizer（Unicode 空白规范化）
 ```
 
 ### 包与主要类职责
 
 | 包 / 类 | 职责 |
 | --- | --- |
-| `Main` | 唯一的程序入口：解析启动选项、适配终端字符集、装配输入输出/随机数/时钟，然后启动应用。不含游戏规则 |
+| `Main` | 唯一的程序入口：解析启动选项、适配终端字符集（通过 `Console.isTerminal()` 兼容 JDK 22–24 重定向场景）、装配输入输出/随机数/时钟，然后启动应用。不含游戏规则 |
 | `app.ConsoleApplication` | 用例编排：难度菜单、对局循环、指令分派、重开/换难度/退出，将游戏结果交给视图。通过工厂与构造器注入依赖以便集成测试 |
 | `app.LaunchOptions` | 解析 `--no-color`、`--color`、`--help` 等启动参数并给出用法 |
 | `model.Board` | 聚合根。持有网格，封装一次性布雷、相邻雷计数、BFS 级联翻开、插旗切换、终局揭示/补旗、安全格统计，保证状态不变量 |
@@ -143,14 +143,15 @@ util.Ansi（无状态转义序列常量）
 | `model.CellState` | 互斥的三态枚举：未翻开 / 已翻开 / 已插旗 |
 | `model.Coordinate` | 不可变零基坐标值对象，与外部一基坐标隔离 |
 | `model.Difficulty` / `GameStatus` | 难度规格枚举；`IN_PROGRESS / WON / LOST` 对局状态 |
-| `service.MinesweeperGame` | 一局游戏的核心业务：校验动作、首次有效翻开后延迟布雷、胜负结算、计时与结束后锁局 |
-| `service.MinePlacer` / `RandomMinePlacer` | 布雷策略抽象与随机实现；排除首击安全区后洗牌抽取，固定雷区可在测试中注入 |
+| `service.MinesweeperGame` | 一局游戏的核心业务：校验动作、首次有效翻开后延迟布雷并校验完整首击保护圈、胜负结算、不受时钟正负影响的计时与结束后锁局 |
+| `service.MinePlacer` / `RandomMinePlacer` | 布雷策略抽象与随机实现；契约要求首击九宫格无雷，固定雷区可在测试中注入（服务层同样校验该不变量） |
 | `service.MoveResult` | 一次操作的结果值对象：是否生效 + 反馈文本；被拒绝的动作不改变状态 |
 | `view.InputReader` | 基于 `BufferedReader` 的逐行读取，EOF 或读取失败返回空 `Optional`，让应用优雅退出 |
 | `view.CommandParser` / `Command` / `CommandType` / `ParseResult` | 把原始文本解析为不可变指令；精确校验参数个数与整数格式，把语法错误转为友好失败结果而不是向外抛异常 |
 | `view.BoardRenderer` | 纯渲染器：把棋盘状态转换为定宽对齐的文本行；处理颜色与胜负符号，不修改模型 |
 | `view.ConsoleView` | 统一管理欢迎页、菜单、棋盘、状态栏、帮助、提示语、清屏与退出语 |
 | `util.Ansi` | ANSI SGR/清屏转义序列常量及按开关包装文本的纯函数；没有全局可变状态 |
+| `util.TextNormalizer` | 统一按 `isWhitespace || isSpaceChar` 去除首尾 Unicode 空白，覆盖 NBSP/U+2007/U+202F 等空格字符 |
 
 ### 关键设计
 
@@ -165,7 +166,7 @@ util.Ansi（无状态转义序列常量）
 输入处理是一条有边界的流水线：`InputReader → CommandParser → MinesweeperGame`。
 
 - **按行读取**：不用 `Scanner.nextInt()` 直接消费混合文本，空白行不会让输入位置错位。
-- **语法层**：识别关键字与简写、忽略大小写和多余空白；缺参/多参给出正确格式；`Integer.parseInt` 的 `NumberFormatException` 被捕获，字母、小数、符号、超长整数都不会逃逸。
+- **语法层**：识别关键字与简写、忽略大小写和多余空白；首尾及分隔均覆盖 NBSP 等 Unicode 空格（仅含 NBSP 的行也安全提示重输，不会数组越界）；缺参/多参给出正确格式；`Integer.parseInt` 的 `NumberFormatException` 被捕获，字母、小数、符号、超长整数都不会逃逸。
 - **领域层**：解析出的整数可能仍是 `Integer.MIN_VALUE`、`MAX_VALUE`、`0` 或负数；服务层用不会溢出的比较校验一基行列范围，并返回 `MoveResult.rejected(...)`。
 - **状态层**：插旗格、已翻开格、终局后的操作均给出准确原因；被拒绝的操作不布雷、不翻格、不改变计时。
 - **输入结束**：EOF 不抛 `NoSuchElementException` 或 `NullPointerException`，而是提示并正常退出。
@@ -178,17 +179,18 @@ util.Ansi（无状态转义序列常量）
 mvn clean test
 ```
 
-共有 **78** 个 JUnit 5 测试用例，使用 JUnit Jupiter `5.11.4`（唯一依赖，作用域为 `test`）：
+共有 **87** 个 JUnit 5 测试用例，使用 JUnit Jupiter `5.11.4`（唯一依赖，作用域为 `test`）：
 
 | 测试类 | 关注点 |
 | --- | --- |
-| `BoardTest` | 初始状态、参数校验、相邻雷计数（含边界）、级联边界与旗帜跳过、三态转换、失败揭示与胜利补旗 |
-| `RandomMinePlacerTest` | 多个随机种子下雷数正确、首击九宫格无雷、角点裁剪、非法参数 |
-| `MinesweeperGameTest` | 60 个随机种子首击安全、首次有效操作才布雷、延迟计时、旗标规则、踩雷锁局、整局翻完获胜、时间冻结、极值坐标 |
-| `CommandParserTest` | 指令与别名、大小写、Unicode 空白、45 组格式/数值异常输入不抛异常、错误信息可操作 |
-| `BoardRendererTest` | 三档宽度对齐（含 30 列高级棋盘）、ANSI 配色、失败后地雷/错旗符号、1–8 数字颜色分类 |
-| `LaunchOptionsTest` | 默认颜色、启动开关优先级、未知参数 |
-| `ConsoleApplicationTest` | 通过脚本化 stdin/stdout 验证非法输入循环、真实控制台输入通关、失败后锁局、再来一局、返回菜单、EOF、颜色开关 |
+| `BoardTest`（9） | 初始状态、参数校验、相邻雷计数（含边界）、级联边界与旗帜跳过、三态转换、失败揭示与胜利补旗 |
+| `RandomMinePlacerTest`（3） | 多个随机种子下雷数正确、首击九宫格无雷、角点裁剪、非法参数 |
+| `MinesweeperGameTest`（9） | 60 个随机种子首击安全、首次有效操作才布雷、延迟计时、旗标规则、踩雷锁局、整局翻完获胜、时间冻结、极值坐标；新增负纳秒时钟计时/冻结、注入布雷器违反首击九宫格的拒绝与零副作用 |
+| `CommandParserTest`（51） | 指令与别名、大小写、Unicode 空白、45 组格式/数值异常输入不抛异常、错误信息可操作；新增 NBSP/U+2007/U+202F 仅空白行与首尾/内部分隔 |
+| `BoardRendererTest`（5） | 三档宽度对齐（含 30 列高级棋盘）、ANSI 配色、失败后地雷/错旗符号、1–8 数字颜色分类 |
+| `LaunchOptionsTest`（3） | 默认颜色、启动开关优先级、未知参数 |
+| `ConsoleApplicationTest`（6） | 通过脚本化 stdin/stdout 验证非法输入循环（含 NBSP 行及 NBSP 包裹难度）、真实控制台输入通关、失败后锁局、再来一局、返回菜单、EOF、颜色开关 |
+| `MainTest`（1） | 无交互 Console 时选择默认字符集，保护重定向输出 |
 
 测试对时间使用可控 `AtomicLong`，对随机与雷区使用固定种子/固定布局，不存在依赖真实耗时或“碰巧随机到好局”的不稳定断言。
 
@@ -199,16 +201,19 @@ echo-minesweeper/
 ├─ .gitignore
 ├─ pom.xml
 ├─ README.md
+├─ docs/
+│  └─ bug-audit.md                 阶段性项目复核与修复记录
 └─ src/
    ├─ main/java/com/echolab/minesweeper/
    │  ├─ Main.java
    │  ├─ app/       ConsoleApplication, LaunchOptions
    │  ├─ model/     Board, Cell, CellState, Coordinate, Difficulty, GameStatus
    │  ├─ service/   MinesweeperGame, MinePlacer, RandomMinePlacer, MoveResult
-   │  ├─ util/      Ansi
+   │  ├─ util/      Ansi, TextNormalizer
    │  └─ view/      BoardRenderer, Command, CommandParser, CommandType,
    │                ConsoleView, InputReader, ParseResult
    └─ test/java/com/echolab/minesweeper/
+      ├─ MainTest.java
       ├─ app/       ConsoleApplicationTest, LaunchOptionsTest
       ├─ model/     BoardTest
       ├─ service/   MinesweeperGameTest, RandomMinePlacerTest
@@ -242,6 +247,10 @@ echo-minesweeper/
 ### 6. 用渐进式提交记录真实演进
 
 开发过程按“工程骨架 → 数据模型 → 核心引擎 → 解析与渲染 → 应用编排 → 兼容性修复 → 文档”推进，每次提交只聚焦一个意图，且在各阶段运行相应测试。分阶段提交不仅满足考核要求，也让我在定位失败时能快速判断问题属于模型、规则还是交互层。最终提交历史本身就是一份可读的设计过程记录。
+
+### 7. 复核补记：边界值也会击穿“看似合理”的假设
+
+后续复核发现三个容易被正常路径掩盖的问题：用负数当计时哨兵与规范允许为负的 `nanoTime()` 冲突；`String.strip()` 与分词正则对 NBSP 的空白定义不一致，导致仅含 NBSP 的输入触发数组越界；公开的布雷器注入点只校验了首击格本身而未验证整个保护圈。修复分别采用显式计时状态标志、统一的 `TextNormalizer`、服务层对九宫格不变量的完整校验，并补充了回归测试。完整记录见 [`docs/bug-audit.md`](docs/bug-audit.md)。
 
 ## 可选扩展方向
 
