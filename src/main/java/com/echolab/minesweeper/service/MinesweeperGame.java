@@ -24,8 +24,11 @@ public final class MinesweeperGame {
     private final LongSupplier ticker;
 
     private GameStatus status = GameStatus.IN_PROGRESS;
-    private long startedAtNanos = -1L;
-    private long finishedAtNanos = -1L;
+    // 不能用负数/特殊 long 值当哨兵：LongSupplier 或 System.nanoTime() 的取值域是整个 long。
+    private boolean timerStarted;
+    private boolean timerFinished;
+    private long startedAtNanos;
+    private long finishedAtNanos;
 
     public MinesweeperGame(Difficulty difficulty, Random random, LongSupplier ticker) {
         this(difficulty, new RandomMinePlacer(), random, ticker);
@@ -62,10 +65,10 @@ public final class MinesweeperGame {
      * 返回已经过的整秒数。首次合法翻开才开始计时，胜负确定后停止。
      */
     public long getElapsedSeconds() {
-        if (startedAtNanos < 0) {
+        if (!timerStarted) {
             return 0L;
         }
-        long endNanos = finishedAtNanos >= 0 ? finishedAtNanos : ticker.getAsLong();
+        long endNanos = timerFinished ? finishedAtNanos : ticker.getAsLong();
         long elapsedNanos = Math.max(0L, endNanos - startedAtNanos);
         return elapsedNanos / NANOS_PER_SECOND;
     }
@@ -95,25 +98,28 @@ public final class MinesweeperGame {
         if (!board.areMinesPlaced()) {
             Set<Coordinate> mines = minePlacer.place(
                     board.getRows(), board.getColumns(), board.getMineCount(), coordinate, random);
-            if (mines == null || mines.contains(coordinate)) {
-                throw new IllegalStateException("布雷策略违反了首击安全约束");
+            if (mines == null || violatesFirstClickProtection(mines, coordinate)) {
+                throw new IllegalStateException("布雷策略违反了首击安全约束：首击格及八邻域必须全部无雷");
             }
             board.placeMines(mines);
         }
-        if (startedAtNanos < 0) {
+        if (!timerStarted) {
             startedAtNanos = ticker.getAsLong();
+            timerStarted = true;
         }
 
         board.revealFrom(coordinate);
         if (cell.isMine()) {
             status = GameStatus.LOST;
             finishedAtNanos = ticker.getAsLong();
+            timerFinished = true;
             board.revealAllMines();
             return MoveResult.accepted("砰！你踩到了地雷，游戏结束。");
         }
         if (board.allSafeCellsRevealed()) {
             status = GameStatus.WON;
             finishedAtNanos = ticker.getAsLong();
+            timerFinished = true;
             board.flagRemainingMines();
             return MoveResult.accepted("太棒了！所有安全格均已翻开，你通关了！");
         }
@@ -151,6 +157,19 @@ public final class MinesweeperGame {
     private boolean isInside(int oneBasedRow, int oneBasedColumn) {
         return oneBasedRow >= 1 && oneBasedRow <= board.getRows()
                 && oneBasedColumn >= 1 && oneBasedColumn <= board.getColumns();
+    }
+
+    private static boolean violatesFirstClickProtection(Set<Coordinate> mines, Coordinate firstOpening) {
+        for (Coordinate mine : mines) {
+            if (mine == null) {
+                return true;
+            }
+            if (Math.abs(mine.row() - firstOpening.row()) <= 1
+                    && Math.abs(mine.column() - firstOpening.column()) <= 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private MoveResult outOfBounds() {

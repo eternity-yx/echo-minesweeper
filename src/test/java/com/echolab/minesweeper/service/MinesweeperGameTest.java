@@ -2,6 +2,7 @@ package com.echolab.minesweeper.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.echolab.minesweeper.model.Board;
@@ -9,6 +10,7 @@ import com.echolab.minesweeper.model.Cell;
 import com.echolab.minesweeper.model.Coordinate;
 import com.echolab.minesweeper.model.Difficulty;
 import com.echolab.minesweeper.model.GameStatus;
+import java.util.HashSet;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
@@ -170,6 +172,48 @@ class MinesweeperGameTest {
         assertEquals(0, game.getElapsedSeconds());
         clock.addAndGet(1_999_999_999L);
         assertEquals(1, game.getElapsedSeconds());
+    }
+
+    @Test
+    void timerWorksAcrossNegativeNanotimeValuesAndStillFreezesAtLoss() {
+        AtomicLong clock = new AtomicLong(-5_000_000_000L);
+        MinesweeperGame game = fixedGame(clock);
+        assertTrue(game.open(1, 1).accepted());
+        assertEquals(0, game.getElapsedSeconds());
+
+        clock.set(-3_000_000_000L);
+        assertEquals(2, game.getElapsedSeconds(), "起始纳秒为负时仍须正确计算经过秒数");
+        assertTrue(game.open(8, 1).accepted());
+        clock.set(-2_000_000_000L);
+        assertEquals(3, game.getElapsedSeconds(), "后续合法翻开不得因起始值为负而重设计时基线");
+
+        MoveResult boom = game.open(9, 1);
+        assertTrue(boom.accepted());
+        assertEquals(GameStatus.LOST, game.getStatus());
+        clock.set(1_000_000_000L);
+        assertEquals(3, game.getElapsedSeconds(), "终局时刻为负也必须冻结计时");
+    }
+
+    @Test
+    void injectedMinePlacerMustRespectWholeFirstClickProtectionZone() {
+        int[][] forbiddenOffsets = {
+                {-1, -1}, {-1, 0}, {-1, 1}, {0, -1}, {0, 1}, {1, -1}, {1, 0}, {1, 1}
+        };
+        for (int[] offset : forbiddenOffsets) {
+            HashSet<Coordinate> badMines = new HashSet<>(FIXED_MINES);
+            badMines.remove(new Coordinate(8, 4));
+            badMines.add(new Coordinate(offset[0] + 5, offset[1] + 5));
+            MinesweeperGame game = new MinesweeperGame(Difficulty.BEGINNER,
+                    (rows, columns, mineCount, firstOpening, random) -> badMines,
+                    new Random(0), System::nanoTime);
+
+            IllegalStateException error = assertThrows(IllegalStateException.class, () -> game.open(6, 6));
+            assertTrue(error.getMessage().contains("首击安全"));
+            assertFalse(game.getBoard().areMinesPlaced(), "违反保护圈的布局必须在落盘前整体拒绝");
+            assertTrue(game.getBoard().cellAt(5, 5).isCovered());
+            assertEquals(GameStatus.IN_PROGRESS, game.getStatus());
+            assertEquals(0, game.getElapsedSeconds());
+        }
     }
 
     @Test

@@ -11,7 +11,8 @@ import java.util.Set;
 public interface MinePlacer {
 
     /**
-     * 为首次翻开生成雷区。实现必须返回恰好 {@code mineCount} 个互不重复的棋盘内坐标。
+     * 为首次翻开生成雷区。实现必须返回恰好 {@code mineCount} 个互不重复的棋盘内坐标，
+     * 并且不得在首击格及其八邻域（切比雪夫距离 ≤ 1）布雷，保证首击必为空白格。
      */
     Set<Coordinate> place(int rows, int columns, int mineCount, Coordinate firstOpening, Random random);
 }
