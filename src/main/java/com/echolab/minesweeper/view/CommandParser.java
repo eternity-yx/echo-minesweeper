@@ -1,5 +1,6 @@
 package com.echolab.minesweeper.view;
 
+import com.echolab.minesweeper.util.TextNormalizer;
 import java.util.Locale;
 
 /**
@@ -13,11 +14,15 @@ public final class CommandParser {
         if (rawInput == null) {
             return ParseResult.failure("没有读到输入。请输入指令，或输入 help 查看帮助。");
         }
-        String input = rawInput.strip();
+        // String.strip() 不识别 NBSP 等 SpaceChar；而分词正则把它们当分隔符，只 strip 可能得到空 tokens。
+        String input = TextNormalizer.stripWhitespace(rawInput);
         if (input.isEmpty()) {
             return ParseResult.failure("输入不能为空。请输入 help 查看可用指令。");
         }
         String[] tokens = input.split(TOKEN_SEPARATOR);
+        if (tokens.length == 0 || tokens[0].isEmpty()) {
+            return ParseResult.failure("输入不能为空。请输入 help 查看可用指令。");
+        }
         String keyword = tokens[0].toLowerCase(Locale.ROOT);
         return switch (keyword) {
             case "open", "o" -> parseCoordinates(CommandType.OPEN, tokens, keyword);

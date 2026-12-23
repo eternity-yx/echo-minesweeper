@@ -3,6 +3,7 @@ package com.echolab.minesweeper.app;
 import com.echolab.minesweeper.model.Difficulty;
 import com.echolab.minesweeper.service.MinesweeperGame;
 import com.echolab.minesweeper.service.MoveResult;
+import com.echolab.minesweeper.util.TextNormalizer;
 import com.echolab.minesweeper.view.Command;
 import com.echolab.minesweeper.view.CommandParser;
 import com.echolab.minesweeper.view.ConsoleView;
@@ -75,7 +76,7 @@ public final class ConsoleApplication {
                 view.showMessage("输入已结束，游戏安全退出。");
                 return null;
             }
-            String choice = line.get().strip().toLowerCase(Locale.ROOT);
+            String choice = TextNormalizer.stripWhitespace(line.get()).toLowerCase(Locale.ROOT);
             switch (choice) {
                 case "1" -> {
                     return Difficulty.BEGINNER;

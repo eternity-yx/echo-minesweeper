@@ -89,4 +89,23 @@ class CommandParserTest {
         assertTrue(result.isValid());
         assertEquals(Command.move(CommandType.OPEN, 1, 2), result.command());
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\u00A0", "\u2007", "\u202F", " \u00A0\u202F ", "\t\u00A0\t"})
+    void allUnicodeSpaceCharactersAreTreatedAsBlankWithoutCrashing(String raw) {
+        ParseResult result = parser.parse(raw);
+        assertFalse(result.isValid());
+        assertTrue(result.errorMessage().contains("输入不能为空"));
+    }
+
+    @Test
+    void nbspAndNarrowNoBreakSpaceCanSeparateOrSurroundTokens() {
+        ParseResult open = parser.parse("\u00A0open\u00A01\u2007\u00A02\u202F");
+        assertTrue(open.isValid());
+        assertEquals(Command.move(CommandType.OPEN, 1, 2), open.command());
+
+        ParseResult flag = parser.parse("\u202Ff\u00A03\u20074\u00A0");
+        assertTrue(flag.isValid());
+        assertEquals(Command.move(CommandType.FLAG, 3, 4), flag.command());
+    }
 }

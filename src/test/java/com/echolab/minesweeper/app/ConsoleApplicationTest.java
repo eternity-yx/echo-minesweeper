@@ -50,8 +50,8 @@ class ConsoleApplicationTest {
     @Test
     void invalidInputsAreHandledFriendlyAndDoNotCrashOrEmitAnsiWhenDisabled() {
         String script = lines(
-                "", "   ", "abc", "4", "1",
-                "", "open", "open a 1", "open 1 2 3", "open 1 2.5", "open 2147483648 1",
+                "", "   ", "\u00A0", "\u2007\u202F", "abc", "4", "\u00A0\u20071\u202F",
+                "", "\u00A0", "\u2007 \u202F", "open", "open a 1", "open 1 2 3", "open 1 2.5", "open 2147483648 1",
                 "open 0 1", "open 1 10", "open -1 1", "flag 0 0", "fly 1 2", "help me",
                 "help", "open 1 1", "open 1 1", "flag 1 1", "q");
 
